@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -117,6 +118,21 @@ public class BipeController {
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
+    }
+
+    /**
+     * Devolve "true" se o usuário do token recebeu bipe desde a última
+     * chamada, senão "false" (texto puro). Consultado periodicamente pelo
+     * bipe-esp32 para tocar o buzzer.
+     */
+    @GetMapping("/check-new-bipes")
+    @PreAuthorize("hasAuthority('SCOPE_USER')")
+    @Transactional(readOnly = false, propagation = Propagation.REQUIRED)
+    public ResponseEntity<String> checkNewBipes(JwtAuthenticationToken token) {
+        boolean novos = bipeServices.checkNewBipes(token.getName());
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(String.valueOf(novos));
     }
 
     @GetMapping("/before")

@@ -8,6 +8,7 @@ import java.util.Objects;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.github.ryanribeiro.sensor.domain.Bipe;
 import com.github.ryanribeiro.sensor.exceptions.AccessDeniedException;
@@ -183,6 +184,32 @@ public class BipeServices {
         bipeEntity.setMensagem(safeDecodeBase64(bipeEntity.getMensagem()));
 
         return bipeEntity;
+    }
+
+    /**
+     * Informa se o usuário recebeu bipe desde a última verificação.
+     * A primeira chamada só marca o ponto de partida e devolve false, para o
+     * dispositivo não tocar por bipes antigos ao ligar pela primeira vez.
+     */
+    @Transactional
+    public boolean checkNewBipes(String userId) {
+        UUID id = UUID.fromString(userId);
+        User user = userRepository.findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado."));
+
+        Long maiorIdRecebido = bipeRepository.findMaxIdByReceiverUserId(id);
+        if (maiorIdRecebido == null) {
+            // Ainda não recebeu nada: o ponto de partida é 0, para que o
+            // primeiro bipe que chegar já seja informado como novo.
+            if (user.getUltimoBipeVerificadoId() == null) {
+                userRepository.avancarUltimoBipeVerificado(id, 0L);
+            }
+            return false;
+        }
+
+        boolean primeiraVerificacao = user.getUltimoBipeVerificadoId() == null;
+        boolean avancou = userRepository.avancarUltimoBipeVerificado(id, maiorIdRecebido) > 0;
+        return avancou && !primeiraVerificacao;
     }
 
     public BipeDTO findFirstBipeAfterId(String id, String senderId) {
