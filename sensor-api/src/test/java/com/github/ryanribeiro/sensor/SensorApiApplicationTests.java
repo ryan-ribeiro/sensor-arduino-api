@@ -1,5 +1,13 @@
 package com.github.ryanribeiro.sensor;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -38,8 +46,33 @@ class SensorApiApplicationTests {
 		}
 	}
 
+	// As chaves reais (app.pub/app.key) ficam fora do git, então o teste gera
+	// um par RSA temporário e aponta jwt.public.key/jwt.private.key para ele.
+	static final Path jwtKeyDir = generateJwtKeys();
+
+	static Path generateJwtKeys() {
+		try {
+			KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+			kpg.initialize(2048);
+			KeyPair kp = kpg.generateKeyPair();
+			Path dir = Files.createTempDirectory("sensor-api-test-keys");
+			Path pub = Files.write(dir.resolve("app.pub"), kp.getPublic().getEncoded());
+			Path key = Files.write(dir.resolve("app.key"), kp.getPrivate().getEncoded());
+			dir.toFile().deleteOnExit();
+			pub.toFile().deleteOnExit();
+			key.toFile().deleteOnExit();
+			return dir;
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
+		registry.add("jwt.public.key", () -> jwtKeyDir.resolve("app.pub").toUri().toString());
+		registry.add("jwt.private.key", () -> jwtKeyDir.resolve("app.key").toUri().toString());
 		if (useComposeDb) {
 			registry.add("spring.datasource.url", () -> System.getenv().getOrDefault("SPRING_DATASOURCE_URL", "jdbc:postgresql://db:5432/postgres"));
 			registry.add("spring.datasource.username", () -> System.getenv().getOrDefault("SPRING_DATASOURCE_USERNAME", "postgres"));
