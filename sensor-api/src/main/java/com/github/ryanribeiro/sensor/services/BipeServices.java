@@ -199,6 +199,11 @@ public class BipeServices {
 
         Long maiorIdRecebido = bipeRepository.findMaxIdByReceiverUserId(id);
         if (maiorIdRecebido == null) {
+            // Ainda não recebeu nada: o ponto de partida é 0, para que o
+            // primeiro bipe que chegar já seja informado como novo.
+            if (user.getUltimoBipeVerificadoId() == null) {
+                userRepository.avancarUltimoBipeVerificado(id, 0L);
+            }
             return false;
         }
 

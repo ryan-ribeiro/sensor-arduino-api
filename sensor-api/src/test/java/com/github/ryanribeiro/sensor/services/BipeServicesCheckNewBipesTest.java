@@ -49,12 +49,33 @@ class BipeServicesCheckNewBipesTest {
     }
 
     @Test
-    void semNenhumBipeRecebidoDevolveFalseENaoMarcaNada() {
+    void semNenhumBipeRecebidoMarcaPontoDePartidaZero() {
         usuarioExiste();
         when(bipeRepository.findMaxIdByReceiverUserId(userId)).thenReturn(null);
 
         assertFalse(bipeServices.checkNewBipes(userId.toString()));
+        verify(userRepository).avancarUltimoBipeVerificado(userId, 0L);
+    }
+
+    @Test
+    void semNenhumBipeEComPontoDePartidaJaMarcadoNaoAtualiza() {
+        usuarioExiste();
+        user.setUltimoBipeVerificadoId(0L);
+        when(bipeRepository.findMaxIdByReceiverUserId(userId)).thenReturn(null);
+
+        assertFalse(bipeServices.checkNewBipes(userId.toString()));
         verify(userRepository, never()).avancarUltimoBipeVerificado(any(), anyLong());
+    }
+
+    @Test
+    void primeiroBipeDaVidaDoUsuarioToca() {
+        // regressão: antes o primeiro bipe virava o ponto de partida e não tocava
+        usuarioExiste();
+        user.setUltimoBipeVerificadoId(0L);
+        when(bipeRepository.findMaxIdByReceiverUserId(userId)).thenReturn(152L);
+        when(userRepository.avancarUltimoBipeVerificado(userId, 152L)).thenReturn(1);
+
+        assertTrue(bipeServices.checkNewBipes(userId.toString()));
     }
 
     @Test
