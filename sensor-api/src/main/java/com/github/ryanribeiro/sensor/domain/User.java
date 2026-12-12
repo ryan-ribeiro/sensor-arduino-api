@@ -4,6 +4,7 @@ import java.util.Date;
 import java.util.Set;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,7 +33,13 @@ public class User{
     private String username;
 
     private String password;
-    
+
+    // Maior id de bipe recebido que já foi informado em /bipes/check-new-bipes.
+    // Nulo até a primeira verificação. Uso interno: não sai no JSON.
+    @JsonIgnore
+    @Column(name = "ultimo_bipe_verificado_id")
+    private Long ultimoBipeVerificadoId;
+
     //TODO: Adicionar SET<local> e Set<arduino>
     //TODO: Adicionar handler para modificar local e arduino, para evitar que haja mais de um usuário com o mesmo local ou arduino 
     //TODO: Criar model/DTO BipeUser, para não precisar alterar o model User, que já é usado para outros fins. BipeUser teria uma associação com User e Bipe
@@ -124,6 +131,14 @@ public class User{
 
     public void setArduino(String arduino) {
         this.arduino = arduino;
+    }
+
+    public Long getUltimoBipeVerificadoId() {
+        return ultimoBipeVerificadoId;
+    }
+
+    public void setUltimoBipeVerificadoId(Long ultimoBipeVerificadoId) {
+        this.ultimoBipeVerificadoId = ultimoBipeVerificadoId;
     }
 
     public Set<Role> getRoles() {
