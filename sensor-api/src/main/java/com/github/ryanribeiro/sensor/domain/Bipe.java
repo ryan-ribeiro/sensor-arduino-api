@@ -8,7 +8,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "tb_bipe")
+@Table(name = "tb_bipe", uniqueConstraints = {
+    // número sequencial por destinatário: 1, 2, 3... sem repetir
+    @UniqueConstraint(name = "uk_bipe_receiver_numero", columnNames = {"receiver_id", "numero"})
+})
 public class Bipe {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE)
@@ -16,6 +19,12 @@ public class Bipe {
 
     @Column(name = "mensagem")
     private String mensagem;
+
+    // Posição do bipe entre os recebidos pelo destinatário (1, 2, 3...), sem
+    // buracos. O id é global (compartilhado por todos os usuários) e por isso
+    // não é sequencial para um destinatário; o número é.
+    @Column(name = "numero")
+    private Long numero;
 
     @Column(name = "local_sender")
     private String localSender;   // Local do bipe do sender
@@ -113,5 +122,11 @@ public class Bipe {
     }
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+    public Long getNumero() {
+        return numero;
+    }
+    public void setNumero(Long numero) {
+        this.numero = numero;
     }
 }

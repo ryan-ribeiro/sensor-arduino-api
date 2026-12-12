@@ -172,5 +172,25 @@ public class BipeController {
         }
         return ResponseEntity.ok(bipeAfter);
     }
+
+    // ---- Número sequencial por destinatário (1, 2, 3...) ----
+
+    @GetMapping(value = "/ultimo-numero", produces = MediaType.TEXT_PLAIN_VALUE)
+    @PreAuthorize("hasAuthority('SCOPE_USER')")
+    @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+    public ResponseEntity<String> getUltimoNumero(JwtAuthenticationToken token) {
+        return ResponseEntity.ok(String.valueOf(bipeServices.getUltimoNumero(token.getName())));
+    }
+
+    @GetMapping("/numero")
+    @PreAuthorize("hasAuthority('SCOPE_USER')")
+    @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+    public ResponseEntity<BipeDTO> getBipeByNumero(@RequestParam long n, JwtAuthenticationToken token) {
+        try {
+            return ResponseEntity.ok(bipeServices.getBipeByNumero(n, token.getName()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+    }
     
 }
