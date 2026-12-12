@@ -96,6 +96,11 @@ public class BipeServices {
         bipe.setSender(sender);
         bipe.setReceiver(receiver);
 
+        // Número sequencial por destinatário. A trava na linha do destinatário
+        // (transação do controller) impede dois envios de pegarem o mesmo número.
+        userRepository.travarParaNumerarBipe(receiver.getUserId());
+        bipe.setNumero(bipeRepository.findMaxNumeroByReceiverUserId(receiver.getUserId()) + 1);
+
         // Encode a mensagem em Base64 antes de salvar
         try {
             bipe.setMensagem(encodeBase64(bipeDto.getMensagem()));
@@ -105,6 +110,20 @@ public class BipeServices {
         bipeRepository.save(bipe);
         bipe.setMensagem(safeDecodeBase64(bipe.getMensagem()));
         return new BipeDTO(bipe);
+    }
+
+    /** Maior número de bipe recebido pelo usuário (0 se nunca recebeu nenhum). */
+    public long getUltimoNumero(String userId) {
+        return bipeRepository.findMaxNumeroByReceiverUserId(UUID.fromString(userId));
+    }
+
+    /** Bipe recebido pelo usuário com esse número sequencial. */
+    public BipeDTO getBipeByNumero(long numero, String userId) {
+        Bipe bipe = bipeRepository.findByReceiverUserIdAndNumero(UUID.fromString(userId), numero)
+            .orElseThrow(() -> new IllegalArgumentException("Nenhum bipe com número " + numero + "."));
+        BipeDTO dto = new BipeDTO(bipe);
+        dto.setMensagem(safeDecodeBase64(dto.getMensagem()));
+        return dto;
     }
 
      public BipeDTO getLastBipe(

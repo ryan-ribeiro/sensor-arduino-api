@@ -11,6 +11,10 @@ import java.time.Instant;
 
 public class BipeDTO {
     private Long id;
+
+    // Número sequencial do bipe entre os recebidos pelo destinatário (1, 2, 3...).
+    // Definido pela API; o valor enviado pelo cliente é ignorado.
+    private Long numero;
     @NotNull
     @NotBlank
     private String mensagem;
@@ -35,6 +39,7 @@ public class BipeDTO {
 
     public BipeDTO(Bipe bipe) {
         this(bipe.getId(), bipe.getMensagem(), bipe.getLocal(), bipe.getArduino(), bipe.getSender().getUserId(), bipe.getReceiver().getUserId(), bipe.getCreatedAt(), bipe.getUpdatedAt());
+        this.numero = bipe.getNumero();
     }
 
     public BipeDTO(Long id, String mensagem, String local, String arduino, UUID senderId, UUID receiverId, Instant createdAt, Instant updatedAt ) {
@@ -110,5 +115,13 @@ public class BipeDTO {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Long getNumero() {
+        return numero;
+    }
+
+    public void setNumero(Long numero) {
+        this.numero = numero;
     }
 }

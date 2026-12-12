@@ -303,6 +303,8 @@ curl -X GET http://localhost:8080/eventos \
 | GET | `/bipes/before` | Obter bipe anterior ao ID informado | ✅ JWT | USER |
 | GET | `/bipes/after` | Obter bipe posterior ao ID informado | ✅ JWT | USER |
 | GET | `/bipes/check-new-bipes` | Informa se chegou bipe desde a última verificação | ✅ JWT | USER |
+| GET | `/bipes/ultimo-numero` | Maior número sequencial de bipe recebido | ✅ JWT | USER |
+| GET | `/bipes/numero` | Obter o bipe recebido com o número informado | ✅ JWT | USER |
 
 #### Enviar Bipe (POST /bipes/enviarBipe)
 
@@ -349,6 +351,21 @@ Sem parâmetros: considera os bipes recebidos pelo usuário do token. Responde e
 A marca do que já foi informado fica salva no usuário (coluna `ultimo_bipe_verificado_id`), então cada bipe novo gera um único `true`, mesmo com várias verificações ao mesmo tempo ou depois de reiniciar a API. A primeira verificação de um usuário só registra o ponto de partida e responde `false`, para o dispositivo não tocar por bipes antigos ao ligar pela primeira vez. Bipes enviados pelo próprio usuário não contam.
 
 O bipe-esp32 consulta este endpoint a cada 5,5 s e toca o buzzer quando recebe `true`.
+
+#### Número sequencial por destinatário (GET /bipes/ultimo-numero e GET /bipes/numero)
+
+O `id` de um bipe é global (compartilhado por todos os usuários), então os bipes de um destinatário têm ids salteados (202, 330, 335...). Cada bipe também recebe um **`numero`** sequencial por destinatário: 1, 2, 3..., sem buracos.
+
+- Definido pela API no envio: ela trava a linha do destinatário (`SELECT ... FOR UPDATE`) e grava o maior número + 1, então envios simultâneos nunca repetem número. O valor enviado pelo cliente é ignorado.
+- Restrição única `uk_bipe_receiver_numero (receiver_id, numero)` no banco.
+- Bipes de antes da coluna são numerados automaticamente ao subir a API (em ordem de id, por destinatário).
+- Aparece no JSON de todos os endpoints que devolvem um bipe.
+
+`GET /bipes/ultimo-numero`: sem parâmetros; responde em texto puro o maior número recebido pelo usuário do token (`0` se nenhum).
+
+`GET /bipes/numero?n={n}`: devolve o bipe nº `n` do usuário do token, ou `404` se não existir.
+
+O bipe-esp32 usa esses dois endpoints para manter o cache dos últimos bipes (`n+1` para os novos, `n-1` para os antigos) e para buscar os bipes mais antigos que o cache.
 
 ### **Debug**
 
