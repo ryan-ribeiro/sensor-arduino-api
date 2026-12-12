@@ -302,6 +302,7 @@ curl -X GET http://localhost:8080/eventos \
 | GET | `/bipes` | Obter bipe por ID (query param) | ✅ JWT | USER |
 | GET | `/bipes/before` | Obter bipe anterior ao ID informado | ✅ JWT | USER |
 | GET | `/bipes/after` | Obter bipe posterior ao ID informado | ✅ JWT | USER |
+| GET | `/bipes/check-new-bipes` | Informa se chegou bipe desde a última verificação | ✅ JWT | USER |
 
 #### Enviar Bipe (POST /bipes/enviarBipe)
 
@@ -337,6 +338,17 @@ curl -X GET http://localhost:8080/eventos \
 
 **Parâmetros para `/bipes`, `/bipes/before` e `/bipes/after`:**
 - `id` (string)
+
+#### Verificar novos bipes (GET /bipes/check-new-bipes)
+
+Sem parâmetros: considera os bipes recebidos pelo usuário do token. Responde em texto puro:
+
+- `true`: chegou pelo menos um bipe desde a última verificação;
+- `false`: nada novo.
+
+A marca do que já foi informado fica salva no usuário (coluna `ultimo_bipe_verificado_id`), então cada bipe novo gera um único `true`, mesmo com várias verificações ao mesmo tempo ou depois de reiniciar a API. A primeira verificação de um usuário só registra o ponto de partida e responde `false`, para o dispositivo não tocar por bipes antigos ao ligar pela primeira vez. Bipes enviados pelo próprio usuário não contam.
+
+O bipe-esp32 consulta este endpoint a cada 5,5 s e toca o buzzer quando recebe `true`.
 
 ### **Debug**
 

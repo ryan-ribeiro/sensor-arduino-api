@@ -38,6 +38,10 @@ public interface BipeRepository extends JpaRepository<Bipe, Long> {
         @Param("arduino") String arduino
     );
 
+    // Maior id de bipe recebido pelo usuário (null se ele nunca recebeu nenhum)
+    @Query("SELECT MAX(b.id) FROM Bipe b WHERE b.receiver.userId = :receiverUserId")
+    Long findMaxIdByReceiverUserId(@Param("receiverUserId") UUID receiverUserId);
+
     @Query("SELECT b from Bipe b WHERE b.id > :id AND b.receiver.userId = :receiverUserId ORDER BY b.id ASC LIMIT 1")
     Optional<Bipe> findBipeGreaterThanIdAndReceiverId(
         @Param("id") Long id,
