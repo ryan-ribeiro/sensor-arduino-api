@@ -120,6 +120,19 @@ java -jar target/sensor-api-1.0.0-SNAPSHOT.jar
 
 ---
 
+### Porta das placas (mTLS)
+
+Além da 8443, a API abre a **porta 8444, só para as placas**. Ela exige um certificado de cliente emitido pela **CA das placas**, separada da CA que emitiu o certificado do servidor: sem ele, a conexão cai no handshake TLS e não chega ao Spring. A placa troca o certificado por um JWT do dono em `POST /devices/token` (sem corpo, válido por 1 h), então não precisa guardar senha. A 8443 continua sem pedir certificado (Swagger, navegador, `curl`).
+
+| Endpoint | Porta | Autenticação | Para quê |
+|---|---|---|---|
+| `POST /devices` | 8443 ou 8444 | JWT do dono | Cadastra ou renova a placa a partir do certificado em PEM (`text/plain`) |
+| `GET /devices` | 8443 ou 8444 | JWT do dono | Lista as placas do usuário |
+| `PUT /devices/{id}/ativo?ativo=false` | 8443 ou 8444 | JWT do dono | Revoga (ou reativa com `true`) |
+| `POST /devices/token` | **só 8444** | Certificado da placa | JWT do dono, com a claim `dev` = nome da placa |
+
+O truststore da porta (`~/.bipe-pki/devices-truststore.p12`, só com o certificado público da CA das placas) é gerado por `tools/criar-ca-placas.sh`, e o certificado de cada placa por `tools/emitir-cert-placa.sh`, do [bipe-esp32](https://github.com/ryan-ribeiro/bipe-esp32); o passo a passo está em `docs/MTLS.md` de lá. Variáveis opcionais: `DEVICES_ENABLED`, `DEVICES_PORT`, `DEVICES_TRUSTSTORE`, `DEVICES_TRUSTSTORE_PASSWORD`.
+
 ## 🔐 Autenticação e Autorização
 
 ### Tipo de Autenticação
