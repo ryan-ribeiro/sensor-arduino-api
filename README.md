@@ -98,7 +98,18 @@ mvn clean install
 mvn spring-boot:run
 ```
 
-A API estará disponível em `http://localhost:8080`
+A API estará disponível em `https://localhost:8443`
+
+### HTTPS
+
+A API só atende **HTTPS na porta 8443** (não há mais HTTP na 8080). O certificado do servidor é emitido por uma CA local, e o keystore PKCS12 fica fora do repositório, em `~/.bipe-pki/server.p12`. Antes de subir:
+
+```bash
+export SSL_KEYSTORE_PASSWORD=$(cat ~/.bipe-pki/server.p12.pass)
+# opcionais: SSL_KEYSTORE=file:/outro/caminho/server.p12  SERVER_PORT=8443
+```
+
+Os clientes (inclusive o firmware do bipe) validam o certificado contra `~/.bipe-pki/ca.pem`. O roteiro para gerar a CA e o certificado está em `docs/HTTPS.md` do repositório [bipe-esp32](https://github.com/ryan-ribeiro/bipe-esp32). No Windows, o `curl` do Git usa o Schannel, que tenta checar revogação e recusa a CA local; use `curl --ssl-no-revoke --cacert ...` ou o `openssl s_client -CAfile ...`.
 
 ### 6. Build em Produção
 
@@ -158,7 +169,7 @@ Status: 201 Created
 ### Exemplo com cURL:
 
 ```bash
-curl -X POST http://localhost:8080/users \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/users \
   -H "Content-Type: application/json" \
   -d '{
     "username": "arduino_user",
@@ -197,7 +208,7 @@ curl -X POST http://localhost:8080/users \
 ### Exemplo com cURL:
 
 ```bash
-curl -X POST http://localhost:8080/login \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/login \
   -H "Content-Type: application/json" \
   -d '{
     "username": "arduino_user",
@@ -210,7 +221,7 @@ curl -X POST http://localhost:8080/login \
 Copie o `accessToken` e inclua em todas as requisições subsequentes:
 
 ```bash
-curl -X GET http://localhost:8080/eventos \
+curl --cacert ~/.bipe-pki/ca.pem -X GET https://localhost:8443/eventos \
   -H "Authorization: Bearer seu_token_aqui"
 ```
 
@@ -402,7 +413,7 @@ Ficam de fora: usuários sem local/arduino, **usuários anônimos** e o próprio
 ### 1. Registrar Usuário
 
 ```bash
-curl -X POST http://localhost:8080/users \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/users \
   -H "Content-Type: application/json" \
   -d '{
     "username": "meu_arduino",
@@ -415,7 +426,7 @@ curl -X POST http://localhost:8080/users \
 ### 2. Fazer Login
 
 ```bash
-curl -X POST http://localhost:8080/login \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/login \
   -H "Content-Type: application/json" \
   -d '{
     "username": "meu_arduino",
@@ -428,7 +439,7 @@ Copie o `accessToken` retornado.
 ### 3. Enviar Evento (Dados de Sensor)
 
 ```bash
-curl -X POST http://localhost:8080/eventos/salvar \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/eventos/salvar \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer seu_access_token" \
   -d '{
@@ -443,14 +454,14 @@ curl -X POST http://localhost:8080/eventos/salvar \
 ### 4. Listar Seus Eventos
 
 ```bash
-curl -X GET http://localhost:8080/eventos \
+curl --cacert ~/.bipe-pki/ca.pem -X GET https://localhost:8443/eventos \
   -H "Authorization: Bearer seu_access_token"
 ```
 
 ### 5. Enviar Controle (Bipe)
 
 ```bash
-curl -X POST http://localhost:8080/bipes/enviarBipe \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/bipes/enviarBipe \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer seu_access_token" \
   -d '{
@@ -464,7 +475,7 @@ curl -X POST http://localhost:8080/bipes/enviarBipe \
 ### 6. Obter Controles Pendentes
 
 ```bash
-curl -X GET "http://localhost:8080/bipes/ultimo-bipe?arduino=DHT11_001&local=Sala%20Principal" \
+curl --cacert ~/.bipe-pki/ca.pem -X GET "https://localhost:8443/bipes/ultimo-bipe?arduino=DHT11_001&local=Sala%20Principal" \
   -H "Authorization: Bearer seu_access_token"
 ```
 
