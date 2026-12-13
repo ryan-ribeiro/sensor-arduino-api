@@ -305,6 +305,9 @@ curl -X GET http://localhost:8080/eventos \
 | GET | `/bipes/check-new-bipes` | Informa se chegou bipe desde a última verificação | ✅ JWT | USER |
 | GET | `/bipes/ultimo-numero` | Maior número sequencial de bipe recebido | ✅ JWT | USER |
 | GET | `/bipes/numero` | Obter o bipe recebido com o número informado | ✅ JWT | USER |
+| GET | `/users/destinos` | Lista de destinos para os aparelhos (texto) | ✅ JWT | USER |
+| GET | `/users/destino` | Resolve um par local/arduino no username | ✅ JWT | USER |
+| PUT | `/users/anonimo` | Liga/desliga o anonimato do usuário do token | ✅ JWT | USER |
 
 #### Enviar Bipe (POST /bipes/enviarBipe)
 
@@ -366,6 +369,25 @@ O `id` de um bipe é global (compartilhado por todos os usuários), então os bi
 `GET /bipes/numero?n={n}`: devolve o bipe nº `n` do usuário do token, ou `404` se não existir.
 
 O bipe-esp32 usa esses dois endpoints para manter o cache dos últimos bipes (`n+1` para os novos, `n-1` para os antigos) e para buscar os bipes mais antigos que o cache.
+
+#### Remetente no bipe
+
+Todo endpoint que devolve um bipe inclui quem o mandou: `senderUsername`, `senderLocal` e `senderArduino` (do cadastro do remetente). O bipe-esp32 mostra `De: <senderUsername>` e usa o local/arduino para trocar o destinatário para quem mandou.
+
+#### Destinos e anonimato (GET /users/destinos, GET /users/destino, PUT /users/anonimo)
+
+`GET /users/destinos?limite={n}` (padrão 20, máximo 50): texto puro, uma linha por usuário que pode receber bipes, com os campos separados por tab:
+
+```
+home256	esp32-01	bipe-destino
+lab	esp32-07	ana
+```
+
+Ficam de fora: usuários sem local/arduino, **usuários anônimos** e o próprio usuário do token. É a lista que o bipe-esp32 mostra no menu de troca de destinatário.
+
+`GET /users/destino?local={}&arduino={}`: texto puro com o username do dono do par; `404` se ninguém usa esse par, `409` se é o próprio usuário. Anônimos também são resolvidos: o anonimato só esconde o usuário da lista (quem sabe o local/arduino dele ainda pode mandar bipes).
+
+`PUT /users/anonimo?ativo=true|false`: liga ou desliga o anonimato do usuário do token; responde `true`/`false`. Usuários criados antes desta coluna não são anônimos.
 
 ### **Debug**
 

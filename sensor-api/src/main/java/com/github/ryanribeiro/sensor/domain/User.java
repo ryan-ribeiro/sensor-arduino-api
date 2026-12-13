@@ -49,6 +49,12 @@ public class User{
     @Column(name = "arduino")
     private String arduino;
 
+    // Usuário anônimo não aparece em GET /users/destinos (a lista de destinos
+    // que os aparelhos mostram). Quem souber o local/arduino dele ainda pode
+    // mandar bipes. Nulo conta como false (linhas de antes da coluna).
+    @Column(name = "anonimo")
+    private Boolean anonimo;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Date createdAt;
@@ -131,6 +137,14 @@ public class User{
 
     public void setArduino(String arduino) {
         this.arduino = arduino;
+    }
+
+    public boolean isAnonimo() {
+        return Boolean.TRUE.equals(anonimo);
+    }
+
+    public void setAnonimo(boolean anonimo) {
+        this.anonimo = anonimo;
     }
 
     public Long getUltimoBipeVerificadoId() {

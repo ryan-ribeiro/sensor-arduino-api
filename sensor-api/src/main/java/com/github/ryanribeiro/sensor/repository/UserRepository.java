@@ -22,6 +22,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByLocalAndArduino(String local, String arduino);
 
+    // Destinos que podem aparecer na lista dos aparelhos: com local e arduino,
+    // não anônimos e sem o próprio usuário, em ordem de local e arduino.
+    @Query("SELECT u FROM User u WHERE u.local IS NOT NULL AND u.arduino IS NOT NULL " +
+           "AND (u.anonimo IS NULL OR u.anonimo = false) AND u.userId <> :proprio " +
+           "ORDER BY u.local, u.arduino")
+    java.util.List<User> findDestinosVisiveis(@Param("proprio") UUID proprio,
+                                              org.springframework.data.domain.Pageable pagina);
+
     // Trava a linha do destinatário até o fim da transação (SELECT ... FOR
     // UPDATE). Dois envios simultâneos para o mesmo usuário esperam um pelo
     // outro, então cada um calcula um número diferente.
