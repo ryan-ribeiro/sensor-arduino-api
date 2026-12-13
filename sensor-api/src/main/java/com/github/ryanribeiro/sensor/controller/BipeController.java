@@ -1,5 +1,8 @@
 package com.github.ryanribeiro.sensor.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +26,7 @@ import com.github.ryanribeiro.sensor.exceptions.GenericException;
 
 @Controller
 @RequestMapping("bipes")
+@Tag(name = "Bipes", description = "Envio, leitura e navegação de bipes recebidos")
 public class BipeController {
 
     @Autowired
@@ -30,6 +34,7 @@ public class BipeController {
     //TODO: retirar senderId e receiverId como variáveis obrigatórias de serem passadas
     // Assume a chave composta local + arduino
 
+    @Operation(summary = "Envia um bipe", description = "Envia uma mensagem para o usuário dono do par local/arduino informado. O número sequencial do destinatário é atribuído pela API.")
     @PostMapping("/enviarBipe")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = false, propagation = Propagation.REQUIRED)
@@ -48,6 +53,7 @@ public class BipeController {
                     .body(bipeSaved);
     }
 
+    @Operation(summary = "Mensagem do último bipe (por local/arduino)", description = "Texto da mensagem do último bipe recebido pelo par local/arduino.")
     @GetMapping("/ultimo-bipe")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -67,6 +73,7 @@ public class BipeController {
         return ResponseEntity.ok(bipe.getMensagem());
     }
 
+    @Operation(summary = "Id do último bipe (por local/arduino)", description = "Id global do último bipe recebido pelo par local/arduino.")
     @GetMapping("/id-ultimo-bipe")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -86,6 +93,7 @@ public class BipeController {
         return ResponseEntity.ok(id);
     }
 
+    @Operation(summary = "Hora do último bipe (por local/arduino)", description = "Data e hora do último bipe recebido pelo par local/arduino.")
     @GetMapping("/hora-ultimo-bipe")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -105,6 +113,7 @@ public class BipeController {
         return ResponseEntity.ok(bipe.getCreatedAt().toString());
     }
     
+    @Operation(summary = "Bipe pelo id", description = "Bipe recebido pelo usuário do token, pelo id global.")
     @GetMapping("")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -125,6 +134,7 @@ public class BipeController {
      * chamada, senão "false" (texto puro). Consultado periodicamente pelo
      * bipe-esp32 para tocar o buzzer.
      */
+    @Operation(summary = "Há bipe novo?", description = "Responde true se o usuário do token recebeu bipe desde a última consulta (cada bipe é avisado uma vez). A primeira consulta só marca o ponto de partida.")
     @GetMapping("/check-new-bipes")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = false, propagation = Propagation.REQUIRED)
@@ -135,6 +145,7 @@ public class BipeController {
                 .body(String.valueOf(novos));
     }
 
+    @Operation(summary = "Bipe anterior (por id)", description = "Bipe recebido imediatamente antes do id informado. Compatibilidade: prefira /bipes/numero.")
     @GetMapping("/before")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -154,6 +165,7 @@ public class BipeController {
         return ResponseEntity.ok(bipeBefore);
     }
 
+    @Operation(summary = "Bipe seguinte (por id)", description = "Bipe recebido imediatamente depois do id informado. Compatibilidade: prefira /bipes/numero.")
     @GetMapping("/after")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -175,6 +187,7 @@ public class BipeController {
 
     // ---- Número sequencial por destinatário (1, 2, 3...) ----
 
+    @Operation(summary = "Número do último bipe recebido", description = "Número sequencial (1, 2, 3...) do último bipe recebido pelo usuário do token; 0 se nenhum. Texto puro.")
     @GetMapping(value = "/ultimo-numero", produces = MediaType.TEXT_PLAIN_VALUE)
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -182,6 +195,7 @@ public class BipeController {
         return ResponseEntity.ok(String.valueOf(bipeServices.getUltimoNumero(token.getName())));
     }
 
+    @Operation(summary = "Bipe pelo número sequencial", description = "Bipe recebido pelo usuário do token com o número n. 404 se não existe. Usado pelo cache do bipe-esp32 (n+1 para novos, n-1 para antigos). Inclui senderUsername, senderLocal e senderArduino.")
     @GetMapping("/numero")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)

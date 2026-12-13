@@ -31,6 +31,12 @@ public class BipeDTO {
 
     private UUID senderId;
 
+    // Quem mandou o bipe (do cadastro do remetente). O aparelho usa para
+    // mostrar "De: <senderUsername>" e para trocar o destinatário para ele.
+    private String senderUsername;
+    private String senderLocal;
+    private String senderArduino;
+
     @NotNull
     private UUID receiverId;
 
@@ -40,6 +46,11 @@ public class BipeDTO {
     public BipeDTO(Bipe bipe) {
         this(bipe.getId(), bipe.getMensagem(), bipe.getLocal(), bipe.getArduino(), bipe.getSender().getUserId(), bipe.getReceiver().getUserId(), bipe.getCreatedAt(), bipe.getUpdatedAt());
         this.numero = bipe.getNumero();
+        if (bipe.getSender() != null) {
+            this.senderUsername = bipe.getSender().getUsername();
+            this.senderLocal = bipe.getSender().getLocal();
+            this.senderArduino = bipe.getSender().getArduino();
+        }
     }
 
     public BipeDTO(Long id, String mensagem, String local, String arduino, UUID senderId, UUID receiverId, Instant createdAt, Instant updatedAt ) {
@@ -119,6 +130,18 @@ public class BipeDTO {
 
     public Long getNumero() {
         return numero;
+    }
+
+    public String getSenderUsername() {
+        return senderUsername;
+    }
+
+    public String getSenderLocal() {
+        return senderLocal;
+    }
+
+    public String getSenderArduino() {
+        return senderArduino;
     }
 
     public void setNumero(Long numero) {
