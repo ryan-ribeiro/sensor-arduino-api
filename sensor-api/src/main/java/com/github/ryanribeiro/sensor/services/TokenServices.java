@@ -32,38 +32,45 @@ public class TokenServices {
             throw new IllegalArgumentException("user or password is invalid");
         }
 
-        var expiresIn = java.time.Instant.now().plusSeconds(54000L);
-
-        var scopes = user.get().getRoles().stream()
-            .map(Role::getName)
-            .filter(Objects::nonNull)
-            .map(s -> s.replaceFirst("^ROLE_", ""))
-            .collect(Collectors.joining(" "));
-            
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("sensor-api")
-                .subject(user.get().getUserId().toString())
-                .claim("username", user.get().getUsername())
-                .expiresAt(expiresIn)
-                .issuedAt(java.time.Instant.now())
-                .claim("scope", scopes)
-                .build();
-
-        var tokenJwt = jwtEncoder.encode(
-                JwtEncoderParameters.from((JwtClaimsSet) claims)
-                )
-                .getTokenValue();
+        LoginResponseDTO responseObj = gerarToken(user.get(), 54000L, null);
+        String tokenJwt = responseObj.accessToken();
         
         System.out.println("  Token gerado (primeiros 50 chars): " + tokenJwt.substring(0, Math.min(50, tokenJwt.length())));
         System.out.println("  Token type: " + tokenJwt.getClass().getSimpleName());
         System.out.println("  Token length: " + tokenJwt.length());
         System.out.println("  Token is String? " + (tokenJwt instanceof String));
 
-        LoginResponseDTO responseObj = new LoginResponseDTO(tokenJwt, expiresIn.toEpochMilli());
         System.out.println("✅ Response DTO created:");
         System.out.println("  DTO type: " + responseObj.getClass().getSimpleName());
         System.out.println("  DTO.accessToken(): " + responseObj.accessToken().substring(0, Math.min(30, responseObj.accessToken().length())));
         
         return responseObj;
+    }
+
+    /**
+     * JWT do usuário, válido por validadeSegundos. "dispositivo" (pode ser null)
+     * vai na claim "dev" quando o token foi obtido por uma placa via mTLS.
+     */
+    public LoginResponseDTO gerarToken(User user, long validadeSegundos, String dispositivo) {
+        var agora = java.time.Instant.now();
+        var expiresIn = agora.plusSeconds(validadeSegundos);
+
+        var scopes = user.getRoles().stream()
+            .map(Role::getName)
+            .filter(Objects::nonNull)
+            .map(s -> s.replaceFirst("^ROLE_", ""))
+            .collect(Collectors.joining(" "));
+            
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+                .issuer("sensor-api")
+                .subject(user.getUserId().toString())
+                .claim("username", user.getUsername())
+                .expiresAt(expiresIn)
+                .issuedAt(agora)
+                .claim("scope", scopes);
+        if (dispositivo != null) claims.claim("dev", dispositivo);
+
+        var tokenJwt = jwtEncoder.encode(JwtEncoderParameters.from(claims.build())).getTokenValue();
+        return new LoginResponseDTO(tokenJwt, expiresIn.toEpochMilli());
     }
 }

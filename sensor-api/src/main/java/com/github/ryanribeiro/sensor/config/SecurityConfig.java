@@ -99,6 +99,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                     .requestMatchers(HttpMethod.POST, "/login").permitAll()
                     .requestMatchers(HttpMethod.POST, "/users").permitAll()
+                    // placa com certificado (mTLS): a credencial é o certificado, não o JWT
+                    .requestMatchers(HttpMethod.POST, "/devices/token").permitAll()
                     // documentação (Swagger UI e OpenAPI): só leitura, sem dados
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                     .requestMatchers(HttpMethod.GET, "/user").authenticated()
