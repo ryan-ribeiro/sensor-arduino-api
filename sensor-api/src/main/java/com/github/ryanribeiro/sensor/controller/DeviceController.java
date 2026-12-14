@@ -1,9 +1,7 @@
 package com.github.ryanribeiro.sensor.controller;
 
-import java.security.cert.X509Certificate;
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,24 +19,22 @@ import com.github.ryanribeiro.sensor.dto.DeviceDTO;
 import com.github.ryanribeiro.sensor.services.DeviceServices;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 
-/** Placas com certificado próprio (mTLS, etapa 3 da spec de segurança). */
+/**
+ * Placas com certificado próprio (mTLS, etapa 3 da spec de segurança): o dono
+ * as gerencia aqui, com o seu JWT, na porta principal. A placa em si não usa
+ * estes endpoints: ela fala com a porta das placas e se autentica pelo
+ * certificado em cada requisição (PlacaAutenticacaoFilter).
+ */
 @RestController
-@Tag(name = "Dispositivos", description = "Placas com certificado próprio: cadastro, revogação e token por mTLS")
+@Tag(name = "Dispositivos", description = "Placas com certificado próprio (mTLS): cadastro, lista e revogação")
 public class DeviceController {
 
-    static final String ATRIBUTO_CERT = "jakarta.servlet.request.X509Certificate";
-
     private final DeviceServices deviceServices;
-    private final int portaDasPlacas;
 
-    public DeviceController(DeviceServices deviceServices,
-                            @Value("${devices.port:8444}") int portaDasPlacas) {
+    public DeviceController(DeviceServices deviceServices) {
         this.deviceServices = deviceServices;
-        this.portaDasPlacas = portaDasPlacas;
     }
 
     @Operation(summary = "Cadastra ou renova uma placa",
@@ -66,7 +62,7 @@ public class DeviceController {
     }
 
     @Operation(summary = "Ativa ou revoga uma placa",
-            description = "ativo=false impede a placa de obter novos tokens (o token já emitido vale até 1 h). 404 se a placa não é do usuário.")
+            description = "ativo=false recusa a placa já na próxima requisição (401 na porta das placas). 404 se a placa não é do usuário.")
     @PutMapping("/devices/{id}/ativo")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
     public ResponseEntity<DeviceDTO> ativo(@PathVariable long id, @RequestParam boolean ativo,
@@ -75,27 +71,6 @@ public class DeviceController {
             return ResponseEntity.ok(deviceServices.definirAtivo(token.getName(), id, ativo));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
-        }
-    }
-
-    @Operation(summary = "Token da placa (mTLS)",
-            description = "Só na porta das placas (devices.port, 8444), que exige certificado de cliente da CA das placas. "
-                    + "Sem corpo: a placa é identificada pelo certificado do handshake. Devolve o JWT do dono, válido por 1 h. "
-                    + "401 se o certificado não é de uma placa ativa cadastrada; 403 fora da porta das placas.")
-    @SecurityRequirements  // sem JWT: a credencial é o certificado
-    @PostMapping("/devices/token")
-    public ResponseEntity<Object> token(HttpServletRequest request) {
-        if (request.getLocalPort() != portaDasPlacas) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("use a porta das placas (" + portaDasPlacas + ")");
-        }
-        Object atributo = request.getAttribute(ATRIBUTO_CERT);
-        if (!(atributo instanceof X509Certificate[] cadeia) || cadeia.length == 0) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        try {
-            return ResponseEntity.ok(deviceServices.emitirToken(cadeia[0]));
-        } catch (DeviceServices.PlacaNaoAutorizadaException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(e.getMessage());
         }
     }
 }

@@ -7,6 +7,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
+import org.springframework.core.annotation.Order;
 import org.springframework.core.io.Resource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ResourceLoader;
@@ -24,10 +25,15 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.github.ryanribeiro.sensor.services.DeviceServices;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
@@ -37,6 +43,20 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    /**
+     * O que a placa pode chamar na porta das placas: só o que o firmware do
+     * bipe-esp32 usa. Qualquer outra rota nessa porta é recusada (403), mesmo
+     * com certificado válido. Os métodos também precisam de SCOPE_DEVICE no
+     * @PreAuthorize do controller.
+     */
+    static final RequestMatcher ENDPOINTS_DA_PLACA = new OrRequestMatcher(
+            AntPathRequestMatcher.antMatcher(HttpMethod.POST, "/bipes/enviarBipe"),
+            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/numero"),
+            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/ultimo-numero"),
+            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/check-new-bipes"),
+            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/users/destino"),
+            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/users/destinos"));
 
     @Value("${jwt.public.key:}")
     private String jwtPublicKeyLocation;
@@ -93,14 +113,36 @@ public class SecurityConfig {
         }
     }
 
+    /**
+     * Porta das placas (devices.port, 8444): o Tomcat já exigiu certificado da
+     * CA das placas no handshake; aqui cada requisição é autenticada por ele
+     * (placa cadastrada e ativa) e ganha só SCOPE_DEVICE. JWT não é aceito
+     * nesta porta: não há oauth2ResourceServer nesta cadeia.
+     */
     @Bean
+    @Order(1)
+    public SecurityFilterChain placasFilterChain(HttpSecurity http, DeviceServices deviceServices,
+            @Value("${devices.enabled:false}") boolean placasLigadas,
+            @Value("${devices.port:8444}") int portaDasPlacas) throws Exception {
+        http
+                .securityMatcher(request -> placasLigadas && request.getLocalPort() == portaDasPlacas)
+                .authorizeHttpRequests(authorize -> authorize
+                    .requestMatchers(ENDPOINTS_DA_PLACA).hasAuthority(PlacaAutenticacaoFilter.PAPEL_PLACA)
+                    .anyRequest().denyAll())
+                .addFilterBefore(new PlacaAutenticacaoFilter(deviceServices), AuthorizationFilter.class)
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        return http.build();
+    }
+
+    /** Porta principal (server.port, 8443): JWT. Credencial de placa não existe aqui. */
+    @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
         http
                 .authorizeHttpRequests(authorize -> authorize
                     .requestMatchers(HttpMethod.POST, "/login").permitAll()
                     .requestMatchers(HttpMethod.POST, "/users").permitAll()
-                    // placa com certificado (mTLS): a credencial é o certificado, não o JWT
-                    .requestMatchers(HttpMethod.POST, "/devices/token").permitAll()
                     // documentação (Swagger UI e OpenAPI): só leitura, sem dados
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                     .requestMatchers(HttpMethod.GET, "/user").authenticated()

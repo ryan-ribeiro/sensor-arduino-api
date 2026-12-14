@@ -2,13 +2,11 @@ package com.github.ryanribeiro.sensor.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +16,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,7 +33,6 @@ import com.github.ryanribeiro.sensor.config.DevicesCa;
 import com.github.ryanribeiro.sensor.domain.Device;
 import com.github.ryanribeiro.sensor.domain.User;
 import com.github.ryanribeiro.sensor.dto.DeviceDTO;
-import com.github.ryanribeiro.sensor.dto.LoginResponseDTO;
 import com.github.ryanribeiro.sensor.repository.DeviceRepository;
 import com.github.ryanribeiro.sensor.repository.UserRepository;
 
@@ -49,7 +47,6 @@ class DeviceServicesTest {
     @Mock private DeviceRepository deviceRepository;
     @Mock private UserRepository userRepository;
     @Mock private DevicesCa devicesCa;
-    @Mock private TokenServices tokenServices;
 
     @InjectMocks private DeviceServices deviceServices;
 
@@ -154,49 +151,65 @@ class DeviceServicesTest {
     }
 
     @Test
-    void placaAtivaRecebeTokenDoDonoComValidadeDeUmaHora() {
+    void placaAtivaEAutenticadaEmNomeDoDono() {
         X509Certificate cert = DeviceServices.lerPem(pemPlaca);
-        when(deviceRepository.findByCertSerial(serialDaPlaca()))
-                .thenReturn(Optional.of(placa("placa-teste", serialDaPlaca(), eu, true)));
-        LoginResponseDTO esperado = new LoginResponseDTO("jwt", 1L);
-        when(tokenServices.gerarToken(eu, 3600L, "placa-teste")).thenReturn(esperado);
+        Device cadastrada = placa("placa-teste", serialDaPlaca(), eu, true);
+        when(deviceRepository.findByCertSerial(serialDaPlaca())).thenReturn(Optional.of(cadastrada));
 
-        assertSame(esperado, deviceServices.emitirToken(cert));
+        Device autenticada = deviceServices.autenticar(cert);
+
+        assertSame(eu, autenticada.getDono());
+        assertEquals("placa-teste", autenticada.getNome());
+        assertNotNull(autenticada.getUltimoAcessoEm());
     }
 
     @Test
-    void placaDesativadaNaoRecebeToken() {
+    void ultimoAcessoRecenteNaoEGravadoDeNovo() {
+        X509Certificate cert = DeviceServices.lerPem(pemPlaca);
+        Device cadastrada = placa("placa-teste", serialDaPlaca(), eu, true);
+        Instant agorinha = Instant.now().minusSeconds(5);
+        cadastrada.setUltimoAcessoEm(agorinha);
+        when(deviceRepository.findByCertSerial(serialDaPlaca())).thenReturn(Optional.of(cadastrada));
+
+        deviceServices.autenticar(cert);
+
+        assertEquals(agorinha, cadastrada.getUltimoAcessoEm());
+        verify(deviceRepository, never()).save(any());
+    }
+
+    @Test
+    void placaDesativadaNaoEAutenticada() {
         X509Certificate cert = DeviceServices.lerPem(pemPlaca);
         when(deviceRepository.findByCertSerial(serialDaPlaca()))
                 .thenReturn(Optional.of(placa("placa-teste", serialDaPlaca(), eu, false)));
 
-        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.emitirToken(cert));
-        verify(tokenServices, never()).gerarToken(any(), anyLong(), anyString());
+        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.autenticar(cert));
+        verify(deviceRepository, never()).save(any());
     }
 
     @Test
-    void certificadoNaoCadastradoNaoRecebeToken() {
+    void certificadoNaoCadastradoNaoEAutenticado() {
         X509Certificate cert = DeviceServices.lerPem(pemPlaca);
         when(deviceRepository.findByCertSerial(serialDaPlaca())).thenReturn(Optional.empty());
 
-        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.emitirToken(cert));
+        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.autenticar(cert));
     }
 
     @Test
-    void certificadoAntigoDepoisDaRenovacaoNaoRecebeToken() {
+    void certificadoAntigoDepoisDaRenovacaoNaoEAutenticado() {
         // O serial do certificado apresentado pertence a outra placa (outro CN): recusa
         X509Certificate cert = DeviceServices.lerPem(pemPlaca);
         when(deviceRepository.findByCertSerial(serialDaPlaca()))
                 .thenReturn(Optional.of(placa("outra-placa", serialDaPlaca(), eu, true)));
 
-        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.emitirToken(cert));
+        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.autenticar(cert));
     }
 
     @Test
-    void certificadoDeOutraCaNaoRecebeToken() throws IOException {
+    void certificadoDeOutraCaNaoEAutenticado() throws IOException {
         X509Certificate outra = DeviceServices.lerPem(recurso("placa-outra-ca.pem"));
-        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.emitirToken(outra));
-        verify(tokenServices, never()).gerarToken(any(), anyLong(), anyString());
+        assertThrows(DeviceServices.PlacaNaoAutorizadaException.class, () -> deviceServices.autenticar(outra));
+        verify(deviceRepository, never()).findByCertSerial(any());
     }
 
     @Test

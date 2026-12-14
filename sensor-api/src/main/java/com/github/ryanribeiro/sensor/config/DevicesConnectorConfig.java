@@ -15,7 +15,9 @@ import org.springframework.context.annotation.Configuration;
  * Porta das placas (etapa 3 da spec docs/SEGURANCA.md do bipe-esp32): um
  * segundo conector HTTPS que EXIGE certificado de cliente emitido pela CA DAS
  * PLACAS (separada da CA que emitiu o certificado do servidor). Uma conexão sem certificado, ou com certificado de outra CA, cai no
- * handshake TLS e nunca chega ao Spring.
+ * handshake TLS e nunca chega ao Spring. Depois, cada requisição é autenticada
+ * pelo certificado (PlacaAutenticacaoFilter, na cadeia própria desta porta em
+ * SecurityConfig), sem JWT.
  *
  * A porta principal (server.port, 8443) continua só com TLS de servidor, para
  * o Swagger, o navegador e os testes manuais.

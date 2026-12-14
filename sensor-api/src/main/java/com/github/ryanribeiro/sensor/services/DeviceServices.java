@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -21,19 +22,19 @@ import com.github.ryanribeiro.sensor.config.DevicesCa;
 import com.github.ryanribeiro.sensor.domain.Device;
 import com.github.ryanribeiro.sensor.domain.User;
 import com.github.ryanribeiro.sensor.dto.DeviceDTO;
-import com.github.ryanribeiro.sensor.dto.LoginResponseDTO;
 import com.github.ryanribeiro.sensor.repository.DeviceRepository;
 import com.github.ryanribeiro.sensor.repository.UserRepository;
 
 /**
  * Placas com certificado próprio (etapa 3, mTLS). O certificado substitui a
- * senha: a placa conecta na porta das placas com ele e recebe um JWT do dono.
+ * senha e o token: na porta das placas, cada requisição é autenticada pelo
+ * certificado do handshake (PlacaAutenticacaoFilter), sem JWT.
  */
 @Service
 public class DeviceServices {
 
-    /** Validade do token de placa: 1 h (a placa renova sozinha ao receber 401). */
-    public static final long VALIDADE_TOKEN_S = 3600;
+    /** De quanto em quanto tempo, no máximo, o último acesso da placa é gravado. */
+    static final Duration INTERVALO_ULTIMO_ACESSO = Duration.ofMinutes(1);
     static final String EKU_CLIENT_AUTH = "1.3.6.1.5.5.7.3.2";
     private static final Pattern NOME_VALIDO = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     private static final int PEM_MAX = 8192;
@@ -56,14 +57,12 @@ public class DeviceServices {
     private final DeviceRepository deviceRepository;
     private final UserRepository userRepository;
     private final DevicesCa devicesCa;
-    private final TokenServices tokenServices;
 
     public DeviceServices(DeviceRepository deviceRepository, UserRepository userRepository,
-                          DevicesCa devicesCa, TokenServices tokenServices) {
+                          DevicesCa devicesCa) {
         this.deviceRepository = deviceRepository;
         this.userRepository = userRepository;
         this.devicesCa = devicesCa;
-        this.tokenServices = tokenServices;
     }
 
     /**
@@ -113,12 +112,13 @@ public class DeviceServices {
     }
 
     /**
-     * Troca o certificado apresentado no handshake por um JWT do dono da placa.
-     * O Tomcat já conferiu a cadeia e a validade; aqui conferimos o uso
-     * (clientAuth) e o cadastro: o serial precisa ser o da placa ativa com esse CN.
+     * Identifica a placa pelo certificado apresentado no handshake, a cada
+     * requisição na porta das placas. O Tomcat já conferiu a cadeia e a
+     * validade; aqui conferimos o uso (clientAuth) e o cadastro: o serial
+     * precisa ser o da placa ativa com esse CN. Revogar vale na próxima requisição.
      */
     @Transactional
-    public LoginResponseDTO emitirToken(X509Certificate cert) {
+    public Device autenticar(X509Certificate cert) {
         try {
             validar(cert);
         } catch (CertificadoInvalidoException e) {
@@ -129,9 +129,14 @@ public class DeviceServices {
                 .filter(p -> p.getNome().equals(nome))
                 .orElseThrow(() -> new PlacaNaoAutorizadaException("certificado não cadastrado"));
         if (!placa.isAtivo()) throw new PlacaNaoAutorizadaException("placa desativada");
-        placa.setUltimoTokenEm(Instant.now());
-        deviceRepository.save(placa);
-        return tokenServices.gerarToken(placa.getDono(), VALIDADE_TOKEN_S, placa.getNome());
+        // grava o último acesso no máximo uma vez por minuto, não a cada requisição
+        Instant agora = Instant.now();
+        Instant ultimo = placa.getUltimoAcessoEm();
+        if (ultimo == null || ultimo.isBefore(agora.minus(INTERVALO_ULTIMO_ACESSO))) {
+            placa.setUltimoAcessoEm(agora);
+            placa = deviceRepository.save(placa);
+        }
+        return placa;
     }
 
     // ---------- certificado ----------

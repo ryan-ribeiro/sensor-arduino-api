@@ -6,10 +6,10 @@ import com.github.ryanribeiro.sensor.domain.Device;
 
 /** Placa cadastrada, como aparece em /devices (sem dados do dono). */
 public record DeviceDTO(Long id, String nome, String certSerial, boolean ativo,
-                        Instant certValidoAte, Instant ultimoTokenEm) {
+                        Instant certValidoAte, Instant ultimoAcessoEm) {
 
     public static DeviceDTO de(Device d) {
         return new DeviceDTO(d.getId(), d.getNome(), d.getCertSerial(), d.isAtivo(),
-                d.getCertValidoAte(), d.getUltimoTokenEm());
+                d.getCertValidoAte(), d.getUltimoAcessoEm());
     }
 }
