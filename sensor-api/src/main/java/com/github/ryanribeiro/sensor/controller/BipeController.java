@@ -133,22 +133,6 @@ public class BipeController {
         }
     }
 
-    /**
-     * Devolve "true" se o usuário do token recebeu bipe desde a última
-     * chamada, senão "false" (texto puro). Consultado periodicamente pelo
-     * bipe-esp32 para tocar o buzzer.
-     */
-    @Operation(summary = "Há bipe novo?", description = "Responde true se o usuário do token recebeu bipe desde a última consulta (cada bipe é avisado uma vez). A primeira consulta só marca o ponto de partida.")
-    @GetMapping("/check-new-bipes")
-    @PreAuthorize(USUARIO_OU_PLACA)
-    @Transactional(readOnly = false, propagation = Propagation.REQUIRED)
-    public ResponseEntity<String> checkNewBipes(Authentication token) {
-        boolean novos = bipeServices.checkNewBipes(token.getName());
-        return ResponseEntity.ok()
-                .contentType(MediaType.TEXT_PLAIN)
-                .body(String.valueOf(novos));
-    }
-
     @Operation(summary = "Bipe anterior (por id)", description = "Bipe recebido imediatamente antes do id informado. Compatibilidade: prefira /bipes/numero.")
     @GetMapping("/before")
     @PreAuthorize("hasAuthority('SCOPE_USER')")

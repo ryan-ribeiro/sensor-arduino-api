@@ -54,7 +54,6 @@ public class SecurityConfig {
             AntPathRequestMatcher.antMatcher(HttpMethod.POST, "/bipes/enviarBipe"),
             AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/numero"),
             AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/ultimo-numero"),
-            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/check-new-bipes"),
             AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/users/destino"),
             AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/users/destinos"),
             AntPathRequestMatcher.antMatcher(HttpMethod.POST, "/devices/renovar"));
