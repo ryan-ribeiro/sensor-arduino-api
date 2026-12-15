@@ -56,6 +56,14 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorMessage);
     }
 
+    // @PreAuthorize negado (ex.: escopo errado). Sem isto, o handler genérico
+    // de Exception responderia 500.
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    private ResponseEntity<RestErrorMessage> AcessoNegadoHandler(org.springframework.security.access.AccessDeniedException ex) {
+        RestErrorMessage errorMessage = new RestErrorMessage(HttpStatus.FORBIDDEN, "acesso negado");
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorMessage);
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     private ResponseEntity<RestErrorMessage> ConstraintViolationHandler(ConstraintViolationException ex) {
         String details = ex.getConstraintViolations()

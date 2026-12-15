@@ -32,7 +32,7 @@ public class TokenServices {
             throw new IllegalArgumentException("user or password is invalid");
         }
 
-        LoginResponseDTO responseObj = gerarToken(user.get(), 54000L, null);
+        LoginResponseDTO responseObj = gerarToken(user.get(), 54000L);
         String tokenJwt = responseObj.accessToken();
         
         System.out.println("  Token gerado (primeiros 50 chars): " + tokenJwt.substring(0, Math.min(50, tokenJwt.length())));
@@ -47,11 +47,8 @@ public class TokenServices {
         return responseObj;
     }
 
-    /**
-     * JWT do usuário, válido por validadeSegundos. "dispositivo" (pode ser null)
-     * vai na claim "dev" quando o token foi obtido por uma placa via mTLS.
-     */
-    public LoginResponseDTO gerarToken(User user, long validadeSegundos, String dispositivo) {
+    /** JWT do usuário, válido por validadeSegundos. */
+    public LoginResponseDTO gerarToken(User user, long validadeSegundos) {
         var agora = java.time.Instant.now();
         var expiresIn = agora.plusSeconds(validadeSegundos);
 
@@ -61,16 +58,16 @@ public class TokenServices {
             .map(s -> s.replaceFirst("^ROLE_", ""))
             .collect(Collectors.joining(" "));
             
-        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+        JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("sensor-api")
                 .subject(user.getUserId().toString())
                 .claim("username", user.getUsername())
                 .expiresAt(expiresIn)
                 .issuedAt(agora)
-                .claim("scope", scopes);
-        if (dispositivo != null) claims.claim("dev", dispositivo);
+                .claim("scope", scopes)
+                .build();
 
-        var tokenJwt = jwtEncoder.encode(JwtEncoderParameters.from(claims.build())).getTokenValue();
+        var tokenJwt = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
         return new LoginResponseDTO(tokenJwt, expiresIn.toEpochMilli());
     }
 }

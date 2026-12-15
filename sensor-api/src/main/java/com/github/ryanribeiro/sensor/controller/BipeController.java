@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Propagation;
@@ -29,6 +30,9 @@ import com.github.ryanribeiro.sensor.exceptions.GenericException;
 @Tag(name = "Bipes", description = "Envio, leitura e navegação de bipes recebidos")
 public class BipeController {
 
+    /** Usuário (JWT, porta principal) ou placa (certificado, porta das placas). */
+    static final String USUARIO_OU_PLACA = "hasAnyAuthority('SCOPE_USER', 'SCOPE_DEVICE')";
+
     @Autowired
     private BipeServices bipeServices;
     //TODO: retirar senderId e receiverId como variáveis obrigatórias de serem passadas
@@ -36,9 +40,9 @@ public class BipeController {
 
     @Operation(summary = "Envia um bipe", description = "Envia uma mensagem para o usuário dono do par local/arduino informado. O número sequencial do destinatário é atribuído pela API.")
     @PostMapping("/enviarBipe")
-    @PreAuthorize("hasAuthority('SCOPE_USER')")
+    @PreAuthorize(USUARIO_OU_PLACA)
     @Transactional(readOnly = false, propagation = Propagation.REQUIRED)
-    public ResponseEntity<Object> enviarBipe(@RequestBody BipeDTO bipeDTO, JwtAuthenticationToken token) {
+    public ResponseEntity<Object> enviarBipe(@RequestBody BipeDTO bipeDTO, Authentication token) {
         BipeDTO bipeSaved;
         if (token.getName() == null) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Token inválido: userId não encontrado.");
@@ -129,22 +133,6 @@ public class BipeController {
         }
     }
 
-    /**
-     * Devolve "true" se o usuário do token recebeu bipe desde a última
-     * chamada, senão "false" (texto puro). Consultado periodicamente pelo
-     * bipe-esp32 para tocar o buzzer.
-     */
-    @Operation(summary = "Há bipe novo?", description = "Responde true se o usuário do token recebeu bipe desde a última consulta (cada bipe é avisado uma vez). A primeira consulta só marca o ponto de partida.")
-    @GetMapping("/check-new-bipes")
-    @PreAuthorize("hasAuthority('SCOPE_USER')")
-    @Transactional(readOnly = false, propagation = Propagation.REQUIRED)
-    public ResponseEntity<String> checkNewBipes(JwtAuthenticationToken token) {
-        boolean novos = bipeServices.checkNewBipes(token.getName());
-        return ResponseEntity.ok()
-                .contentType(MediaType.TEXT_PLAIN)
-                .body(String.valueOf(novos));
-    }
-
     @Operation(summary = "Bipe anterior (por id)", description = "Bipe recebido imediatamente antes do id informado. Compatibilidade: prefira /bipes/numero.")
     @GetMapping("/before")
     @PreAuthorize("hasAuthority('SCOPE_USER')")
@@ -189,17 +177,17 @@ public class BipeController {
 
     @Operation(summary = "Número do último bipe recebido", description = "Número sequencial (1, 2, 3...) do último bipe recebido pelo usuário do token; 0 se nenhum. Texto puro.")
     @GetMapping(value = "/ultimo-numero", produces = MediaType.TEXT_PLAIN_VALUE)
-    @PreAuthorize("hasAuthority('SCOPE_USER')")
+    @PreAuthorize(USUARIO_OU_PLACA)
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-    public ResponseEntity<String> getUltimoNumero(JwtAuthenticationToken token) {
+    public ResponseEntity<String> getUltimoNumero(Authentication token) {
         return ResponseEntity.ok(String.valueOf(bipeServices.getUltimoNumero(token.getName())));
     }
 
     @Operation(summary = "Bipe pelo número sequencial", description = "Bipe recebido pelo usuário do token com o número n. 404 se não existe. Usado pelo cache do bipe-esp32 (n+1 para novos, n-1 para antigos). Inclui senderUsername, senderLocal e senderArduino.")
     @GetMapping("/numero")
-    @PreAuthorize("hasAuthority('SCOPE_USER')")
+    @PreAuthorize(USUARIO_OU_PLACA)
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-    public ResponseEntity<BipeDTO> getBipeByNumero(@RequestParam long n, JwtAuthenticationToken token) {
+    public ResponseEntity<BipeDTO> getBipeByNumero(@RequestParam long n, Authentication token) {
         try {
             return ResponseEntity.ok(bipeServices.getBipeByNumero(n, token.getName()));
         } catch (IllegalArgumentException e) {

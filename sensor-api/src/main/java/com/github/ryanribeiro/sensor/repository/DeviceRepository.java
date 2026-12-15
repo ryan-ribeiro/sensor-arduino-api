@@ -15,5 +15,9 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
 
     Optional<Device> findByCertSerial(String certSerial);
 
+    Optional<Device> findByCertSerialPendente(String certSerialPendente);
+
+    Optional<Device> findByCertSerialAnterior(String certSerialAnterior);
+
     List<Device> findByDono_UserIdOrderByNome(UUID userId);
 }

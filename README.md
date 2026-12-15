@@ -122,14 +122,20 @@ java -jar target/sensor-api-1.0.0-SNAPSHOT.jar
 
 ### Porta das placas (mTLS)
 
-Além da 8443, a API abre a **porta 8444, só para as placas**. Ela exige um certificado de cliente emitido pela **CA das placas**, separada da CA que emitiu o certificado do servidor: sem ele, a conexão cai no handshake TLS e não chega ao Spring. A placa troca o certificado por um JWT do dono em `POST /devices/token` (sem corpo, válido por 1 h), então não precisa guardar senha. A 8443 continua sem pedir certificado (Swagger, navegador, `curl`).
+Além da 8443, a API abre a **porta 8444, só para as placas**. Ela exige um certificado de cliente emitido pela **CA das placas**, separada da CA que emitiu o certificado do servidor: sem ele, a conexão cai no handshake TLS e não chega ao Spring. Depois, **cada requisição** é autenticada pelo próprio certificado (placa cadastrada e ativa), sem senha e sem JWT, e age em nome do dono com um papel restrito (`SCOPE_DEVICE`). A 8443 continua sem pedir certificado (Swagger, navegador, `curl`).
 
-| Endpoint | Porta | Autenticação | Para quê |
+| Porta | Quem | Autenticação | O que pode chamar |
 |---|---|---|---|
-| `POST /devices` | 8443 ou 8444 | JWT do dono | Cadastra ou renova a placa a partir do certificado em PEM (`text/plain`) |
-| `GET /devices` | 8443 ou 8444 | JWT do dono | Lista as placas do usuário |
-| `PUT /devices/{id}/ativo?ativo=false` | 8443 ou 8444 | JWT do dono | Revoga (ou reativa com `true`) |
-| `POST /devices/token` | **só 8444** | Certificado da placa | JWT do dono, com a claim `dev` = nome da placa |
+| 8443 | Dono (app, Swagger, `curl`) | JWT (`POST /login`) | Tudo que o papel do usuário permite, inclusive gerenciar as placas |
+| 8444 | Placa | Certificado da placa, em cada requisição | Só `POST /bipes/enviarBipe`, `GET /bipes/numero`, `GET /bipes/ultimo-numero`, `GET /users/destino` e `GET /users/destinos`; o resto dá 403. JWT não vale nesta porta |
+
+Gerenciamento das placas (na 8443, com o JWT do dono):
+
+| Endpoint | Para quê |
+|---|---|
+| `POST /devices` | Cadastra ou renova a placa a partir do certificado em PEM (`text/plain`) |
+| `GET /devices` | Lista as placas do usuário (com o último acesso) |
+| `PUT /devices/{id}/ativo?ativo=false` | Revoga (ou reativa com `true`); vale já na próxima requisição da placa |
 
 O truststore da porta (`~/.bipe-pki/devices-truststore.p12`, só com o certificado público da CA das placas) é gerado por `tools/criar-ca-placas.sh`, e o certificado de cada placa por `tools/emitir-cert-placa.sh`, do [bipe-esp32](https://github.com/ryan-ribeiro/bipe-esp32); o passo a passo está em `docs/MTLS.md` de lá. Variáveis opcionais: `DEVICES_ENABLED`, `DEVICES_PORT`, `DEVICES_TRUSTSTORE`, `DEVICES_TRUSTSTORE_PASSWORD`.
 
@@ -326,7 +332,6 @@ curl --cacert ~/.bipe-pki/ca.pem -X GET https://localhost:8443/eventos \
 | GET | `/bipes` | Obter bipe por ID (query param) | ✅ JWT | USER |
 | GET | `/bipes/before` | Obter bipe anterior ao ID informado | ✅ JWT | USER |
 | GET | `/bipes/after` | Obter bipe posterior ao ID informado | ✅ JWT | USER |
-| GET | `/bipes/check-new-bipes` | Informa se chegou bipe desde a última verificação | ✅ JWT | USER |
 | GET | `/bipes/ultimo-numero` | Maior número sequencial de bipe recebido | ✅ JWT | USER |
 | GET | `/bipes/numero` | Obter o bipe recebido com o número informado | ✅ JWT | USER |
 | GET | `/users/destinos` | Lista de destinos para os aparelhos (texto) | ✅ JWT | USER |
@@ -368,17 +373,6 @@ curl --cacert ~/.bipe-pki/ca.pem -X GET https://localhost:8443/eventos \
 **Parâmetros para `/bipes`, `/bipes/before` e `/bipes/after`:**
 - `id` (string)
 
-#### Verificar novos bipes (GET /bipes/check-new-bipes)
-
-Sem parâmetros: considera os bipes recebidos pelo usuário do token. Responde em texto puro:
-
-- `true`: chegou pelo menos um bipe desde a última verificação;
-- `false`: nada novo.
-
-A marca do que já foi informado fica salva no usuário (coluna `ultimo_bipe_verificado_id`), então cada bipe novo gera um único `true`, mesmo com várias verificações ao mesmo tempo ou depois de reiniciar a API. A primeira verificação de um usuário só registra o ponto de partida e responde `false`, para o dispositivo não tocar por bipes antigos ao ligar pela primeira vez. Bipes enviados pelo próprio usuário não contam.
-
-O bipe-esp32 consulta este endpoint a cada 5,5 s e toca o buzzer quando recebe `true`.
-
 #### Número sequencial por destinatário (GET /bipes/ultimo-numero e GET /bipes/numero)
 
 O `id` de um bipe é global (compartilhado por todos os usuários), então os bipes de um destinatário têm ids salteados (202, 330, 335...). Cada bipe também recebe um **`numero`** sequencial por destinatário: 1, 2, 3..., sem buracos.
@@ -389,6 +383,8 @@ O `id` de um bipe é global (compartilhado por todos os usuários), então os bi
 - Aparece no JSON de todos os endpoints que devolvem um bipe.
 
 `GET /bipes/ultimo-numero`: sem parâmetros; responde em texto puro o maior número recebido pelo usuário do token (`0` se nenhum).
+
+É também como o dispositivo descobre bipe novo: o bipe-esp32 consulta este endpoint a cada 5,5 s e compara com o bipe mais novo do próprio cache. A API não guarda o que cada usuário já viu; o antigo `GET /bipes/check-new-bipes`, que gravava essa marca no usuário, foi removido (a coluna `ultimo_bipe_verificado_id` é apagada ao subir a API).
 
 `GET /bipes/numero?n={n}`: devolve o bipe nº `n` do usuário do token, ou `404` se não existir.
 
