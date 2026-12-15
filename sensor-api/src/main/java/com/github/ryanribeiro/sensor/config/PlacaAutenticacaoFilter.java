@@ -86,16 +86,21 @@ public class PlacaAutenticacaoFilter extends OncePerRequestFilter {
 
         private final String donoId;
         private final String placa;
+        private final long placaId;
 
         PlacaAutenticada(Device device) {
             super(List.of(new SimpleGrantedAuthority(PAPEL_PLACA)));
             this.donoId = device.getDono().getUserId().toString();
             this.placa = device.getNome();
+            this.placaId = device.getId() == null ? -1 : device.getId();
             setAuthenticated(true);
         }
 
         /** Nome (CN) da placa. */
         public String getPlaca() { return placa; }
+
+        /** Id da placa em tb_devices. */
+        public long getPlacaId() { return placaId; }
 
         @Override
         public Object getPrincipal() { return donoId; }

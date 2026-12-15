@@ -56,7 +56,8 @@ public class SecurityConfig {
             AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/ultimo-numero"),
             AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/bipes/check-new-bipes"),
             AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/users/destino"),
-            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/users/destinos"));
+            AntPathRequestMatcher.antMatcher(HttpMethod.GET, "/users/destinos"),
+            AntPathRequestMatcher.antMatcher(HttpMethod.POST, "/devices/renovar"));
 
     @Value("${jwt.public.key:}")
     private String jwtPublicKeyLocation;

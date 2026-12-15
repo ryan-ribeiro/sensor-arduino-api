@@ -2,10 +2,14 @@ package com.github.ryanribeiro.sensor.controller;
 
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,7 +19,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.github.ryanribeiro.sensor.config.PlacaAutenticacaoFilter;
 import com.github.ryanribeiro.sensor.dto.DeviceDTO;
+import com.github.ryanribeiro.sensor.services.DeviceCertificadoServices;
 import com.github.ryanribeiro.sensor.services.DeviceServices;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -51,6 +57,64 @@ public class DeviceController {
             return ResponseEntity.badRequest().body(e.getMessage());
         } catch (DeviceServices.PlacaDeOutroUsuarioException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "Provisiona uma placa a partir do CSR gerado nela",
+            description = "Corpo: o CSR (PKCS#10) em PEM, gerado NA placa (a chave privada nunca sai dela) e trazido pelo USB "
+                    + "(tools/provisionar-placa.py do bipe-esp32). O CN do CSR precisa ser igual a 'nome'. Emite o certificado "
+                    + "(devices.cert-validade, 30 a 90 dias) e responde a cadeia em PEM (folha + CA emissora). "
+                    + "Mesmo nome do mesmo dono = reprovisionamento (o certificado anterior deixa de valer). "
+                    + "400 se o CSR não serve; 409 se o nome já é de outro usuário.")
+    @PostMapping(value = "/devices/csr", consumes = {MediaType.TEXT_PLAIN_VALUE, "application/pkcs10"},
+            produces = MediaType.TEXT_PLAIN_VALUE)
+    @PreAuthorize("hasAuthority('SCOPE_USER')")
+    public ResponseEntity<String> provisionar(@RequestParam String nome, @RequestBody String csr,
+                                              JwtAuthenticationToken token) {
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.TEXT_PLAIN)
+                    .body(deviceServices.provisionar(token.getName(), nome, csr));
+        } catch (DeviceServices.CertificadoInvalidoException | DeviceCertificadoServices.CsrInvalidoException e) {
+            return ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(e.getMessage());
+        } catch (DeviceServices.PlacaDeOutroUsuarioException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.TEXT_PLAIN).body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return emissaoIndisponivel(e);
+        }
+    }
+
+    // CA emissora não configurada ou vencida: a API sobe sem ela, mas não emite
+    private static ResponseEntity<String> emissaoIndisponivel(IllegalStateException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.TEXT_PLAIN)
+                .body("emissão de certificados indisponível: " + e.getMessage());
+    }
+
+    @Operation(summary = "Renova o certificado da placa (só a placa, na porta das placas)",
+            description = "Chamado pela própria placa na porta mTLS, autenticada pelo certificado atual. Corpo: CSR em PEM com uma "
+                    + "chave NOVA gerada na placa e CN = nome da placa. Responde a cadeia nova em PEM; o certificado novo fica "
+                    + "pendente (o atual continua valendo) até a placa usá-lo. Repetir com a mesma chave devolve o mesmo "
+                    + "certificado. 400 se o CSR não serve; 429 (com Retry-After) se a última emissão foi há pouco.")
+    @PostMapping(value = "/devices/renovar", consumes = {MediaType.TEXT_PLAIN_VALUE, "application/pkcs10"},
+            produces = MediaType.TEXT_PLAIN_VALUE)
+    @PreAuthorize("hasAuthority('SCOPE_DEVICE')")
+    public ResponseEntity<String> renovar(@RequestBody String csr, Authentication autenticacao,
+                                          HttpServletRequest request) {
+        if (!(autenticacao instanceof PlacaAutenticacaoFilter.PlacaAutenticada placa)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.TEXT_PLAIN)
+                    .body(deviceServices.renovar(placa.getPlacaId(), csr, request.getRemoteAddr()));
+        } catch (DeviceCertificadoServices.CsrInvalidoException e) {
+            return ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(e.getMessage());
+        } catch (DeviceServices.RenovacaoAntecipadaException e) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, e.getEspera().toSeconds())))
+                    .contentType(MediaType.TEXT_PLAIN).body(e.getMessage());
+        } catch (DeviceServices.PlacaNaoAutorizadaException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(MediaType.TEXT_PLAIN).body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return emissaoIndisponivel(e);
         }
     }
 

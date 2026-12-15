@@ -2,6 +2,8 @@ package com.github.ryanribeiro.sensor.config;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
@@ -100,6 +103,7 @@ class PortaDasPlacasSecurityTest {
             certPlaca = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in);
         }
         Device placa = new Device();
+        placa.setId(7L);
         placa.setNome("placa-teste");
         placa.setDono(dono);
         placa.setAtivo(true);
@@ -178,7 +182,58 @@ class PortaDasPlacasSecurityTest {
         verify(destinoServices, never()).definirAnonimo(any(), anyBoolean());
     }
 
+    @Test
+    void placaRenovaNaPortaDasPlacas() throws Exception {
+        when(deviceServices.renovar(eq(7L), eq("CSR"), any())).thenReturn("CADEIA");
+        mockMvc.perform(post("/devices/renovar").with(porta(PLACAS)).with(certificado(certPlaca))
+                        .contentType("text/plain").content("CSR"))
+                .andExpect(status().isCreated())
+                .andExpect(content().string("CADEIA"));
+    }
+
+    @Test
+    void renovacaoAntecipadaDa429ComRetryAfter() throws Exception {
+        when(deviceServices.renovar(eq(7L), any(), any()))
+                .thenThrow(new DeviceServices.RenovacaoAntecipadaException(java.time.Duration.ofMinutes(30)));
+        mockMvc.perform(post("/devices/renovar").with(porta(PLACAS)).with(certificado(certPlaca))
+                        .contentType("text/plain").content("CSR"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "1800"));
+    }
+
+    @Test
+    void renovarSemCertificadoDa401() throws Exception {
+        mockMvc.perform(post("/devices/renovar").with(porta(PLACAS)).contentType("text/plain").content("CSR"))
+                .andExpect(status().isUnauthorized());
+        verify(deviceServices, never()).renovar(anyLong(), any(), any());
+    }
+
+    @Test
+    void placaNaoProvisionaPeloCsr() throws Exception {
+        mockMvc.perform(post("/devices/csr").param("nome", "placa-teste").with(porta(PLACAS)).with(certificado(certPlaca))
+                        .contentType("text/plain").content("CSR"))
+                .andExpect(status().isForbidden());
+        verify(deviceServices, never()).provisionar(any(), any(), any());
+    }
+
     // ---------- porta principal ----------
+
+    @Test
+    void donoProvisionaPeloCsrNaPortaPrincipal() throws Exception {
+        when(deviceServices.provisionar(dono.getUserId().toString(), "esp32-01", "CSR")).thenReturn("CADEIA");
+        mockMvc.perform(post("/devices/csr").param("nome", "esp32-01").with(porta(PRINCIPAL)).with(jwtDoDono())
+                        .contentType("text/plain").content("CSR"))
+                .andExpect(status().isCreated())
+                .andExpect(content().string("CADEIA"));
+    }
+
+    @Test
+    void donoNaoUsaARenovacaoDaPlaca() throws Exception {
+        mockMvc.perform(post("/devices/renovar").with(porta(PRINCIPAL)).with(jwtDoDono())
+                        .contentType("text/plain").content("CSR"))
+                .andExpect(status().isForbidden());
+        verify(deviceServices, never()).renovar(anyLong(), any(), any());
+    }
 
     @Test
     void donoComJwtUsaOsMesmosEndpointsNaPortaPrincipal() throws Exception {

@@ -15,21 +15,25 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * As CAs que podem emitir certificados de placa: as mesmas do truststore da
- * porta das placas (DevicesConnectorConfig). Lidas na primeira vez que são
- * usadas, para a aplicação (e os testes) subirem mesmo sem o arquivo.
+ * As CAs que podem emitir certificados de placa: as do truststore da porta
+ * das placas (DevicesConnectorConfig) e a CA emissora (DevicesEmissora), se
+ * ela foi assinada por uma delas. Lidas na primeira vez que são usadas, para
+ * a aplicação (e os testes) subirem mesmo sem os arquivos.
  */
 @Component
 public class DevicesCa {
 
     private final String truststore;
     private final String senha;
+    private final DevicesEmissora emissora;
     private volatile List<X509Certificate> cas;
 
     public DevicesCa(@Value("${devices.truststore:}") String truststore,
-                     @Value("${devices.truststore-password:}") String senha) {
+                     @Value("${devices.truststore-password:}") String senha,
+                     DevicesEmissora emissora) {
         this.truststore = DevicesConnectorConfig.semPrefixoFile(truststore);
         this.senha = senha;
+        this.emissora = emissora;
     }
 
     public List<X509Certificate> certificados() {
@@ -52,9 +56,23 @@ public class DevicesCa {
                 if (ks.isCertificateEntry(alias) && c instanceof X509Certificate x509) lista.add(x509);
             }
             if (lista.isEmpty()) throw new IllegalStateException("truststore sem CA: " + truststore);
+            // a emissora só vale se uma raiz do truststore a assinou
+            emissora.certificado()
+                    .filter(e -> lista.stream().anyMatch(raiz -> assinadaPor(e, raiz)))
+                    .ifPresent(lista::add);
             return List.copyOf(lista);
         } catch (IOException | GeneralSecurityException e) {
             throw new IllegalStateException("não foi possível ler o truststore das placas: " + truststore, e);
+        }
+    }
+
+    static boolean assinadaPor(X509Certificate cert, X509Certificate ca) {
+        if (!cert.getIssuerX500Principal().equals(ca.getSubjectX500Principal())) return false;
+        try {
+            cert.verify(ca.getPublicKey());
+            return true;
+        } catch (GeneralSecurityException e) {
+            return false;
         }
     }
 }
