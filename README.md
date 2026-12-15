@@ -98,7 +98,18 @@ mvn clean install
 mvn spring-boot:run
 ```
 
-A API estará disponível em `http://localhost:8080`
+A API estará disponível em `https://localhost:8443`
+
+### HTTPS
+
+A API só atende **HTTPS na porta 8443** (não há mais HTTP na 8080). O certificado do servidor é emitido por uma CA local, e o keystore PKCS12 fica fora do repositório, em `~/.bipe-pki/server.p12`. Antes de subir:
+
+```bash
+export SSL_KEYSTORE_PASSWORD=$(cat ~/.bipe-pki/server.p12.pass)
+# opcionais: SSL_KEYSTORE=file:/outro/caminho/server.p12  SERVER_PORT=8443
+```
+
+Os clientes (inclusive o firmware do bipe) validam o certificado contra `~/.bipe-pki/ca.pem`. O roteiro para gerar a CA e o certificado está em `docs/HTTPS.md` do repositório [bipe-esp32](https://github.com/ryan-ribeiro/bipe-esp32). No Windows, o `curl` do Git usa o Schannel, que tenta checar revogação e recusa a CA local; use `curl --ssl-no-revoke --cacert ...` ou o `openssl s_client -CAfile ...`.
 
 ### 6. Build em Produção
 
@@ -108,6 +119,25 @@ java -jar target/sensor-api-1.0.0-SNAPSHOT.jar
 ```
 
 ---
+
+### Porta das placas (mTLS)
+
+Além da 8443, a API abre a **porta 8444, só para as placas**. Ela exige um certificado de cliente emitido pela **CA das placas**, separada da CA que emitiu o certificado do servidor: sem ele, a conexão cai no handshake TLS e não chega ao Spring. Depois, **cada requisição** é autenticada pelo próprio certificado (placa cadastrada e ativa), sem senha e sem JWT, e age em nome do dono com um papel restrito (`SCOPE_DEVICE`). A 8443 continua sem pedir certificado (Swagger, navegador, `curl`).
+
+| Porta | Quem | Autenticação | O que pode chamar |
+|---|---|---|---|
+| 8443 | Dono (app, Swagger, `curl`) | JWT (`POST /login`) | Tudo que o papel do usuário permite, inclusive gerenciar as placas |
+| 8444 | Placa | Certificado da placa, em cada requisição | Só `POST /bipes/enviarBipe`, `GET /bipes/numero`, `GET /bipes/ultimo-numero`, `GET /users/destino` e `GET /users/destinos`; o resto dá 403. JWT não vale nesta porta |
+
+Gerenciamento das placas (na 8443, com o JWT do dono):
+
+| Endpoint | Para quê |
+|---|---|
+| `POST /devices` | Cadastra ou renova a placa a partir do certificado em PEM (`text/plain`) |
+| `GET /devices` | Lista as placas do usuário (com o último acesso) |
+| `PUT /devices/{id}/ativo?ativo=false` | Revoga (ou reativa com `true`); vale já na próxima requisição da placa |
+
+O truststore da porta (`~/.bipe-pki/devices-truststore.p12`, só com o certificado público da CA das placas) é gerado por `tools/criar-ca-placas.sh`, e o certificado de cada placa por `tools/emitir-cert-placa.sh`, do [bipe-esp32](https://github.com/ryan-ribeiro/bipe-esp32); o passo a passo está em `docs/MTLS.md` de lá. Variáveis opcionais: `DEVICES_ENABLED`, `DEVICES_PORT`, `DEVICES_TRUSTSTORE`, `DEVICES_TRUSTSTORE_PASSWORD`.
 
 ## 🔐 Autenticação e Autorização
 
@@ -158,7 +188,7 @@ Status: 201 Created
 ### Exemplo com cURL:
 
 ```bash
-curl -X POST http://localhost:8080/users \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/users \
   -H "Content-Type: application/json" \
   -d '{
     "username": "arduino_user",
@@ -197,7 +227,7 @@ curl -X POST http://localhost:8080/users \
 ### Exemplo com cURL:
 
 ```bash
-curl -X POST http://localhost:8080/login \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/login \
   -H "Content-Type: application/json" \
   -d '{
     "username": "arduino_user",
@@ -210,7 +240,7 @@ curl -X POST http://localhost:8080/login \
 Copie o `accessToken` e inclua em todas as requisições subsequentes:
 
 ```bash
-curl -X GET http://localhost:8080/eventos \
+curl --cacert ~/.bipe-pki/ca.pem -X GET https://localhost:8443/eventos \
   -H "Authorization: Bearer seu_token_aqui"
 ```
 
@@ -302,6 +332,11 @@ curl -X GET http://localhost:8080/eventos \
 | GET | `/bipes` | Obter bipe por ID (query param) | ✅ JWT | USER |
 | GET | `/bipes/before` | Obter bipe anterior ao ID informado | ✅ JWT | USER |
 | GET | `/bipes/after` | Obter bipe posterior ao ID informado | ✅ JWT | USER |
+| GET | `/bipes/ultimo-numero` | Maior número sequencial de bipe recebido | ✅ JWT | USER |
+| GET | `/bipes/numero` | Obter o bipe recebido com o número informado | ✅ JWT | USER |
+| GET | `/users/destinos` | Lista de destinos para os aparelhos (texto) | ✅ JWT | USER |
+| GET | `/users/destino` | Resolve um par local/arduino no username | ✅ JWT | USER |
+| PUT | `/users/anonimo` | Liga/desliga o anonimato do usuário do token | ✅ JWT | USER |
 
 #### Enviar Bipe (POST /bipes/enviarBipe)
 
@@ -338,6 +373,42 @@ curl -X GET http://localhost:8080/eventos \
 **Parâmetros para `/bipes`, `/bipes/before` e `/bipes/after`:**
 - `id` (string)
 
+#### Número sequencial por destinatário (GET /bipes/ultimo-numero e GET /bipes/numero)
+
+O `id` de um bipe é global (compartilhado por todos os usuários), então os bipes de um destinatário têm ids salteados (202, 330, 335...). Cada bipe também recebe um **`numero`** sequencial por destinatário: 1, 2, 3..., sem buracos.
+
+- Definido pela API no envio: ela trava a linha do destinatário (`SELECT ... FOR UPDATE`) e grava o maior número + 1, então envios simultâneos nunca repetem número. O valor enviado pelo cliente é ignorado.
+- Restrição única `uk_bipe_receiver_numero (receiver_id, numero)` no banco.
+- Bipes de antes da coluna são numerados automaticamente ao subir a API (em ordem de id, por destinatário).
+- Aparece no JSON de todos os endpoints que devolvem um bipe.
+
+`GET /bipes/ultimo-numero`: sem parâmetros; responde em texto puro o maior número recebido pelo usuário do token (`0` se nenhum).
+
+É também como o dispositivo descobre bipe novo: o bipe-esp32 consulta este endpoint a cada 5,5 s e compara com o bipe mais novo do próprio cache. A API não guarda o que cada usuário já viu; o antigo `GET /bipes/check-new-bipes`, que gravava essa marca no usuário, foi removido (a coluna `ultimo_bipe_verificado_id` é apagada ao subir a API).
+
+`GET /bipes/numero?n={n}`: devolve o bipe nº `n` do usuário do token, ou `404` se não existir.
+
+O bipe-esp32 usa esses dois endpoints para manter o cache dos últimos bipes (`n+1` para os novos, `n-1` para os antigos) e para buscar os bipes mais antigos que o cache.
+
+#### Remetente no bipe
+
+Todo endpoint que devolve um bipe inclui quem o mandou: `senderUsername`, `senderLocal` e `senderArduino` (do cadastro do remetente). O bipe-esp32 mostra `De: <senderUsername>` e usa o local/arduino para trocar o destinatário para quem mandou.
+
+#### Destinos e anonimato (GET /users/destinos, GET /users/destino, PUT /users/anonimo)
+
+`GET /users/destinos?limite={n}` (padrão 20, máximo 50): texto puro, uma linha por usuário que pode receber bipes, com os campos separados por tab:
+
+```
+home256	esp32-01	bipe-destino
+lab	esp32-07	ana
+```
+
+Ficam de fora: usuários sem local/arduino, **usuários anônimos** e o próprio usuário do token. É a lista que o bipe-esp32 mostra no menu de troca de destinatário.
+
+`GET /users/destino?local={}&arduino={}`: texto puro com o username do dono do par; `404` se ninguém usa esse par, `409` se é o próprio usuário. Anônimos também são resolvidos: o anonimato só esconde o usuário da lista (quem sabe o local/arduino dele ainda pode mandar bipes).
+
+`PUT /users/anonimo?ativo=true|false`: liga ou desliga o anonimato do usuário do token; responde `true`/`false`. Usuários criados antes desta coluna não são anônimos.
+
 ### **Debug**
 
 | Método | Rota | Descrição | Autenticação |
@@ -351,7 +422,7 @@ curl -X GET http://localhost:8080/eventos \
 ### 1. Registrar Usuário
 
 ```bash
-curl -X POST http://localhost:8080/users \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/users \
   -H "Content-Type: application/json" \
   -d '{
     "username": "meu_arduino",
@@ -364,7 +435,7 @@ curl -X POST http://localhost:8080/users \
 ### 2. Fazer Login
 
 ```bash
-curl -X POST http://localhost:8080/login \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/login \
   -H "Content-Type: application/json" \
   -d '{
     "username": "meu_arduino",
@@ -377,7 +448,7 @@ Copie o `accessToken` retornado.
 ### 3. Enviar Evento (Dados de Sensor)
 
 ```bash
-curl -X POST http://localhost:8080/eventos/salvar \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/eventos/salvar \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer seu_access_token" \
   -d '{
@@ -392,14 +463,14 @@ curl -X POST http://localhost:8080/eventos/salvar \
 ### 4. Listar Seus Eventos
 
 ```bash
-curl -X GET http://localhost:8080/eventos \
+curl --cacert ~/.bipe-pki/ca.pem -X GET https://localhost:8443/eventos \
   -H "Authorization: Bearer seu_access_token"
 ```
 
 ### 5. Enviar Controle (Bipe)
 
 ```bash
-curl -X POST http://localhost:8080/bipes/enviarBipe \
+curl --cacert ~/.bipe-pki/ca.pem -X POST https://localhost:8443/bipes/enviarBipe \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer seu_access_token" \
   -d '{
@@ -413,7 +484,7 @@ curl -X POST http://localhost:8080/bipes/enviarBipe \
 ### 6. Obter Controles Pendentes
 
 ```bash
-curl -X GET "http://localhost:8080/bipes/ultimo-bipe?arduino=DHT11_001&local=Sala%20Principal" \
+curl --cacert ~/.bipe-pki/ca.pem -X GET "https://localhost:8443/bipes/ultimo-bipe?arduino=DHT11_001&local=Sala%20Principal" \
   -H "Authorization: Bearer seu_access_token"
 ```
 

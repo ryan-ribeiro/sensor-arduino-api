@@ -1,5 +1,9 @@
 package com.github.ryanribeiro.sensor.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -14,11 +18,14 @@ import java.util.Map;
 
 
 @RestController
+@Tag(name = "Autenticação", description = "Login e token JWT")
 public class TokenController {
 
     @Autowired
     private TokenServices tokenServices;
     
+    @Operation(summary = "Login", description = "Devolve accessToken (JWT) e expiresIn em segundos. Use o token no botão Authorize.")
+    @SecurityRequirements  // público: sem token
     @PostMapping("/login")
     public ResponseEntity<Object> login(@RequestBody LoginRequestDTO loginRequestDTO) {
         System.out.println("🔐 /login endpoint called");
@@ -31,6 +38,7 @@ public class TokenController {
         return ResponseEntity.ok(response);
     }
     
+    @Operation(summary = "Eco (depuração)", description = "Devolve o que recebeu. Só para depuração.")
     @GetMapping("/debug/echo")
     public ResponseEntity<Map<String, Object>> debugEcho() {
         return ResponseEntity.ok(Map.of(

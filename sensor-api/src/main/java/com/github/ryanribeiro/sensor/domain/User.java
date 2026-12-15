@@ -32,7 +32,7 @@ public class User{
     private String username;
 
     private String password;
-    
+
     //TODO: Adicionar SET<local> e Set<arduino>
     //TODO: Adicionar handler para modificar local e arduino, para evitar que haja mais de um usuário com o mesmo local ou arduino 
     //TODO: Criar model/DTO BipeUser, para não precisar alterar o model User, que já é usado para outros fins. BipeUser teria uma associação com User e Bipe
@@ -41,6 +41,12 @@ public class User{
 
     @Column(name = "arduino")
     private String arduino;
+
+    // Usuário anônimo não aparece em GET /users/destinos (a lista de destinos
+    // que os aparelhos mostram). Quem souber o local/arduino dele ainda pode
+    // mandar bipes. Nulo conta como false (linhas de antes da coluna).
+    @Column(name = "anonimo")
+    private Boolean anonimo;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -124,6 +130,14 @@ public class User{
 
     public void setArduino(String arduino) {
         this.arduino = arduino;
+    }
+
+    public boolean isAnonimo() {
+        return Boolean.TRUE.equals(anonimo);
+    }
+
+    public void setAnonimo(boolean anonimo) {
+        this.anonimo = anonimo;
     }
 
     public Set<Role> getRoles() {

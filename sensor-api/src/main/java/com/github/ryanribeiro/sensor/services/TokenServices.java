@@ -32,9 +32,27 @@ public class TokenServices {
             throw new IllegalArgumentException("user or password is invalid");
         }
 
-        var expiresIn = java.time.Instant.now().plusSeconds(54000L);
+        LoginResponseDTO responseObj = gerarToken(user.get(), 54000L);
+        String tokenJwt = responseObj.accessToken();
+        
+        System.out.println("  Token gerado (primeiros 50 chars): " + tokenJwt.substring(0, Math.min(50, tokenJwt.length())));
+        System.out.println("  Token type: " + tokenJwt.getClass().getSimpleName());
+        System.out.println("  Token length: " + tokenJwt.length());
+        System.out.println("  Token is String? " + (tokenJwt instanceof String));
 
-        var scopes = user.get().getRoles().stream()
+        System.out.println("✅ Response DTO created:");
+        System.out.println("  DTO type: " + responseObj.getClass().getSimpleName());
+        System.out.println("  DTO.accessToken(): " + responseObj.accessToken().substring(0, Math.min(30, responseObj.accessToken().length())));
+        
+        return responseObj;
+    }
+
+    /** JWT do usuário, válido por validadeSegundos. */
+    public LoginResponseDTO gerarToken(User user, long validadeSegundos) {
+        var agora = java.time.Instant.now();
+        var expiresIn = agora.plusSeconds(validadeSegundos);
+
+        var scopes = user.getRoles().stream()
             .map(Role::getName)
             .filter(Objects::nonNull)
             .map(s -> s.replaceFirst("^ROLE_", ""))
@@ -42,28 +60,14 @@ public class TokenServices {
             
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("sensor-api")
-                .subject(user.get().getUserId().toString())
-                .claim("username", user.get().getUsername())
+                .subject(user.getUserId().toString())
+                .claim("username", user.getUsername())
                 .expiresAt(expiresIn)
-                .issuedAt(java.time.Instant.now())
+                .issuedAt(agora)
                 .claim("scope", scopes)
                 .build();
 
-        var tokenJwt = jwtEncoder.encode(
-                JwtEncoderParameters.from((JwtClaimsSet) claims)
-                )
-                .getTokenValue();
-        
-        System.out.println("  Token gerado (primeiros 50 chars): " + tokenJwt.substring(0, Math.min(50, tokenJwt.length())));
-        System.out.println("  Token type: " + tokenJwt.getClass().getSimpleName());
-        System.out.println("  Token length: " + tokenJwt.length());
-        System.out.println("  Token is String? " + (tokenJwt instanceof String));
-
-        LoginResponseDTO responseObj = new LoginResponseDTO(tokenJwt, expiresIn.toEpochMilli());
-        System.out.println("✅ Response DTO created:");
-        System.out.println("  DTO type: " + responseObj.getClass().getSimpleName());
-        System.out.println("  DTO.accessToken(): " + responseObj.accessToken().substring(0, Math.min(30, responseObj.accessToken().length())));
-        
-        return responseObj;
+        var tokenJwt = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+        return new LoginResponseDTO(tokenJwt, expiresIn.toEpochMilli());
     }
 }

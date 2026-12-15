@@ -1,5 +1,8 @@
 package com.github.ryanribeiro.sensor.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +30,7 @@ import com.github.ryanribeiro.sensor.services.EventoServices;
 
 @RestController
 @RequestMapping("eventos")
+@Tag(name = "Eventos", description = "Eventos de sensores")
 public class EventoController{
 	
 	@Autowired
